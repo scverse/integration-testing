@@ -80,9 +80,11 @@ jobs:
         with:                                                                                                                                                                                     
           uv-cache-path: ${{ runner.temp }}/uv-cache 
       
-      # For snapatac2
-      - name: Install rust-cache
+      - name: Cache Rust dependencies
+        if: ${{ hashFiles(format('{0}/Cargo.toml', matrix.package.name)) != '' }}
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.package.name }}
 
       - name: Install toml parsers
         run: |
