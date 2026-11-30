@@ -1,1 +1,3 @@
-pandas>=3
+anndata @ git+https://github.com/scverse/anndata@main
+mudata @ git+https://github.com/scverse/mudata@main
+spatialdata @ git+https://github.com/scverse/spatialdata@main
