@@ -108,7 +108,8 @@ jobs:
               EXTRAS="test"
             fi
           fi
-          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt --override ../integration-testing/overrides.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
+          grep -v '^${{ matrix.package.name }} ' ../integration-testing/overrides.txt > ../integration-testing/.overrides.txt
+          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt --override ../integration-testing/.overrides.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
         working-directory: ${{ matrix.package.name }}
       
       - name: Set failure type for install
