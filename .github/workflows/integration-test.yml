@@ -107,19 +107,16 @@ jobs:
               EXTRAS="test"
             fi
           fi
-          grep -v '^${{ matrix.package.name }} ' ../integration-testing/overrides.txt > $RUNNER_TEMP/overrides.txt
+          grep -v '^${{ matrix.package.name }} ' ../integration-testing/constraints-scverse.txt > $RUNNER_TEMP/constraints.txt
 
           if ${{ matrix.is_pre }} ; then
-            uv pip install --dry-run --no-progress --system --prerelease allow .[$EXTRAS] -c ../integration-testing/constraints.txt --override $RUNNER_TEMP/overrides.txt --override ../integration-testing/overrides-pre.txt $GROUP 2>&1 > /dev/null | grep '^ + ' | sed -E 's/^ \+ ([^ =]+)/\1/' > $RUNNER_TEMP/requirements.txt
-            cat $RUNNER_TEMP/requirements.txt
-
-            for pkg in $(cat ../integration-testing/packages.json | jq -r '.[] | .name' | sort) ; do
-                sed -iE "s%^${pkg}[\s=]+.+$%${pkg} @ git+https://github.com/scverse/${pkg}@main%" $RUNNER_TEMP/requirements.txt
+            for pkg in $(cat ../integration-testing/packages.json | jq -r '.[] | .name') ; do
+              if [ "${pkg}" != ${{ matrix.package.name }} ] ; then
+                echo "${pkg} @ git+https://github.com/scverse/${pkg}@main" >> $RUNNER_TEMP/constraints.txt
+              fi
             done
-            uv pip install --compile --system -r $RUNNER_TEMP/requirements.txt -v
-          else
-            uv pip install --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt --override $RUNNER_TEMP/overrides.txt $GROUP -v
           fi
+          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt -c $RUNNER_TEMP/constraints.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
         working-directory: ${{ matrix.package.name }}
       
       - name: Set failure type for install
