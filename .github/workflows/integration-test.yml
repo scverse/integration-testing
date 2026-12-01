@@ -13,28 +13,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  get-packages:
+    runs-on: ubuntu-slim
+    outputs:
+      packages: ${{ steps.get-packages.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Get packages to tes
+        id: get-packages
+        run: |
+          PKGS=$(cat packages.json | jq -c)
+          echo "packages=$PKGS" | tee $GITHUB_OUTPUT
+
   test:
+    needs: get-packages
     strategy:
       fail-fast: false
       matrix:
         python: ["3.13", "3.14"]
         is_pre: [true, false]
-        package:
-          # extras should be a comma seperated list of strings, like `extras: "lazy,accelerated"`
-          # The 'test' extra is always installed
-          - {name: "mudata", extras: ""}
-          - {name: "spatialdata", extras: ""}
-          - {name: "scirpy", extras: ""}
-          - {name: "muon", extras: ""}
-          - {name: "scanpy", extras: "scanpy2"}
-          - {name: "squidpy", extras: ""}
-          - {name: "scvi-tools", extras: "optional"}
-          - {name: "pertpy", extras: "de,tcoda"}
-          - {name: "decoupler", extras: ""}
-          - {name: "SnapATAC2", extras: ""}
-          - {name: "rapids-singlecell", extras: "rapids-cu13", gpu: true}
-          - {name: "liana", extras: "extras"}
-          - {name: "PyDESeq2", extras: ""}
+        package: ${{ fromJSON(needs.get-packages.outputs.packages) }}
         exclude:
           - { python: "3.13", is_pre: true }
 
@@ -90,26 +91,35 @@ jobs:
         run: |
           uv pip install --system toml-cli
 
-      - name: Install AnnData and scverse package
+      - name: Install scverse package and dependencies
         env:
           UV_EXTRA_INDEX_URL: ${{ matrix.package.gpu && 'https://pypi.nvidia.com' || '' }}
         run: |
-          EXTRAS=""
+          EXTRAS="${{ join(matrix.package.extras, ',') }}"
           GROUP=""
+
           if toml get 'dependency-groups.test' --toml-path pyproject.toml > /dev/null; then
             GROUP="--group test"
-            if [ -n "${{ matrix.package.extras }}" ]; then
-              EXTRAS="${{ matrix.package.extras }}"
-            fi
           else
-            if [ -n "${{ matrix.package.extras }}" ]; then
-              EXTRAS="test,${{ matrix.package.extras }}"
+            if [ -n "EXTRAS" ]; then
+              EXTRAS="test,$EXTRAS"
             else
               EXTRAS="test"
             fi
           fi
-          grep -v '^${{ matrix.package.name }} ' ../integration-testing/overrides.txt > ../integration-testing/.overrides.txt
-          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt --override ../integration-testing/.overrides.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
+          grep -v '^${{ matrix.package.name }} ' ../integration-testing/overrides.txt > $RUNNER_TEMP/overrides.txt
+
+          if ${{ matrix.is_pre }} ; then
+            uv pip install --dry-run --no-progress --system --prerelease allow .[$EXTRAS] -c ../integration-testing/constraints.txt --override $RUNNER_TEMP/overrides.txt --override ../integration-testing/overrides-pre.txt $GROUP 2>&1 > /dev/null | grep '^ + ' | sed -E 's/^ \+ ([^ =]+)/\1/' > $RUNNER_TEMP/requirements.txt
+            cat $RUNNER_TEMP/requirements.txt
+
+            for pkg in $(cat ../integration-testing/packages.json | jq -r '.[] | .name' | sort) ; do
+                sed -iE "s%^${pkg}[\s=]+.+$%${pkg} @ git+https://github.com/scverse/${pkg}@main%" $RUNNER_TEMP/requirements.txt
+            done
+            uv pip install --compile --system -r $RUNNER_TEMP/requirements.txt -v
+          else
+            uv pip install --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt --override $RUNNER_TEMP/overrides.txt $GROUP -v
+          fi
         working-directory: ${{ matrix.package.name }}
       
       - name: Set failure type for install
