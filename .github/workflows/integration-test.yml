@@ -12,35 +12,36 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  get-packages:
+    runs-on: ubuntu-slim
+    outputs:
+      packages: ${{ steps.get-packages.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Get packages to tes
+        id: get-packages
+        run: |
+          PKGS=$(cat packages.json | jq -c)
+          echo "packages=$PKGS" | tee $GITHUB_OUTPUT
+
   test:
+    needs: get-packages
     strategy:
       fail-fast: false
       matrix:
         python: ["3.13", "3.14"]
         is_pre: [true, false]
-        package:
-          # extras should be a comma seperated list of strings, like `extras: "lazy,accelerated"`
-          # The 'test' extra is always installed
-          - {name: "mudata", extras: ""}
-          - {name: "spatialdata", extras: ""}
-          - {name: "scirpy", extras: ""}
-          - {name: "muon", extras: ""}
-          - {name: "scanpy", extras: "scanpy2"}
-          - {name: "squidpy", extras: ""}
-          - {name: "scvi-tools", extras: "optional"}
-          - {name: "pertpy", extras: "de,tcoda"}
-          - {name: "decoupler", extras: ""}
-          - {name: "SnapATAC2", extras: ""}
-          - {name: "rapids-singlecell", extras: "rapids-cu13", gpu: true}
-          - {name: "liana", extras: "extras"}
-          - {name: "PyDESeq2", extras: ""}
+        package: ${{ fromJSON(needs.get-packages.outputs.packages) }}
         exclude:
           - { python: "3.13", is_pre: true }
-
-    defaults:
-      run:
-        shell: bash -leo pipefail {0}
 
     runs-on: ${{ matrix.package.gpu && format('cirun-aws-gpu--{0}', github.run_id) || 'ubuntu-latest' }}
 
@@ -86,29 +87,13 @@ jobs:
         with:
           workspaces: ${{ matrix.package.name }}
 
-      - name: Install toml parsers
-        run: |
-          uv pip install --system toml-cli
-
-      - name: Install AnnData and scverse package
+      - name: Install scverse package and dependencies
         env:
           UV_EXTRA_INDEX_URL: ${{ matrix.package.gpu && 'https://pypi.nvidia.com' || '' }}
-        run: |
-          EXTRAS=""
-          GROUP=""
-          if toml get 'dependency-groups.test' --toml-path pyproject.toml > /dev/null; then
-            GROUP="--group test"
-            if [ -n "${{ matrix.package.extras }}" ]; then
-              EXTRAS="${{ matrix.package.extras }}"
-            fi
-          else
-            if [ -n "${{ matrix.package.extras }}" ]; then
-              EXTRAS="test,${{ matrix.package.extras }}"
-            else
-              EXTRAS="test"
-            fi
-          fi
-          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" git+https://github.com/scverse/anndata -c ../integration-testing/constraints.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides.txt' || ''}} $GROUP -v
+          PACKAGE: ${{ matrix.package.name }}
+          EXTRAS: ${{ toJSON(matrix.package.extras) }}
+          IS_PRE: ${{ matrix.is_pre }}
+        run: python ../integration-testing/scripts/install.py
         working-directory: ${{ matrix.package.name }}
       
       - name: Set failure type for install
@@ -162,7 +147,6 @@ jobs:
       - name: Re-enable workflow
         env:
           GITHUB_TOKEN: ${{ inputs.GITHUB_TOKEN || github.token }}
-        shell: sh
         run: |
           for WORKFLOW in integration-test.yml integration-test-r.yml; do
             gh api --verbose -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/enable"

@@ -1,0 +1,15 @@
+[
+    {"name": "mudata"},
+    {"name": "spatialdata"},
+    {"name": "scirpy"},
+    {"name": "muon"},
+    {"name": "scanpy", "extras": ["scanpy2"]},
+    {"name": "squidpy"},
+    {"name": "scvi-tools", "extras": ["optional"]},
+    {"name": "pertpy", "extras": ["de", "tcoda"]},
+    {"name": "decoupler"},
+    {"name": "SnapATAC2"},
+    {"name": "rapids-singlecell", "extras": ["rapids-cu13"], "gpu": true},
+    {"name": "liana", "extras": ["extras"]},
+    {"name": "PyDESeq2"}
+]
