@@ -116,5 +116,4 @@ jobs:
           python: ${{ matrix.python }}
           status: ${{ job.status }}
           failure-type: ${{ env.failure_type }}
-          app-id: ${{ vars.ISSUE_CREATOR_APP_ID }}
           private-key: ${{ secrets.ISSUE_CREATOR_PRIVATE_KEY }}
