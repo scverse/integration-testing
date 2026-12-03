@@ -101,7 +101,7 @@ jobs:
           if toml get 'dependency-groups.test' --toml-path pyproject.toml > /dev/null; then
             GROUP="--group test"
           else
-            if [ -n "EXTRAS" ]; then
+            if [ -n "$EXTRAS" ]; then
               EXTRAS="test,$EXTRAS"
             else
               EXTRAS="test"
