@@ -1,0 +1,20 @@
+name: autofix.ci # must be named this for autofix.ci to trust it
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  autofix:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: j178/prek-action@v3.1.2
+        continue-on-error: true # failures are fixed and pushed by the next step
+      - uses: autofix-ci/action@v1.3.4

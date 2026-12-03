@@ -17,9 +17,6 @@ inputs:
   failure-type:
     description: Stage that failed, either `install` or `test`.
     default: ""
-  app-id:
-    description: ID of the GitHub App that manages the issues.
-    required: true
   private-key:
     description: Private key of the GitHub App that manages the issues.
     required: true
@@ -29,11 +26,13 @@ runs:
   steps:
     - name: Generate tokens
       id: app-token
-      uses: actions/create-github-app-token@v3
+      uses: actions/create-github-app-token@v3.4.0 # zizmor: ignore[unpinned-uses] pinned via actions.lock; zizmor doesn’t apply lockfiles to composite actions: https://docs.zizmor.sh/usage/#workflow-lockfiles
       with:
-        app-id: ${{ inputs.app-id }}
+        client-id: Iv23livYwkNOJSS80Is6 # scverse-issue-creator
         private-key: ${{ inputs.private-key }}
         owner: scverse
+        repositories: ${{ inputs.package }}
+        permission-issues: write
 
     - name: Check for open failure issue
       if: inputs.status == 'failure'
@@ -41,12 +40,15 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        PACKAGE: ${{ inputs.package }}
+        PYTHON: ${{ inputs.python }}
+        TITLE_SUFFIX: ${{ inputs.is-pre == 'true' && ' with prerelease dependencies' || '' }}
         failure_type: ${{ inputs.failure-type }}
       run: |
-        ISSUE_TITLE="Integration Testing CI ${failure_type^} Failure on python ${{ inputs.python }}${{ inputs.is-pre == 'true' && ' with prerelease dependencies' || '' }}"
-        echo "issue_title=$ISSUE_TITLE" >> $GITHUB_ENV
+        ISSUE_TITLE="Integration Testing CI ${failure_type^} Failure on python ${PYTHON}${TITLE_SUFFIX}"
+        echo "issue_title=$ISSUE_TITLE" >> $GITHUB_OUTPUT
         echo "Checking for existing issue: $ISSUE_TITLE"
-        ISSUE=$(gh issue list --repo scverse/${{ inputs.package }} --state open --search "${ISSUE_TITLE}" --json number,createdAt,title | jq --arg title "$ISSUE_TITLE" '[.[] | select(.title == $title)] | .[0] // empty')
+        ISSUE=$(gh issue list --repo "scverse/${PACKAGE}" --state open --search "${ISSUE_TITLE}" --json number,createdAt,title | jq --arg title "$ISSUE_TITLE" '[.[] | select(.title == $title)] | .[0] // empty')
         if [[ -n "$ISSUE" ]]; then
           ISSUE_NUMBER=$(echo "$ISSUE" | jq -r '.number')
           CREATED_AT=$(echo "$ISSUE" | jq -r '.createdAt')
@@ -68,15 +70,18 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        PACKAGE: ${{ inputs.package }}
+        ISSUE_NUMBER: ${{ steps.find_issue.outputs.issue_number }}
+        AGE_DAYS: ${{ steps.find_issue.outputs.issue_age_days }}
       run: |
-        if [[ "${{ steps.find_issue.outputs.issue_age_days }}" -gt 7 ]]; then
-          echo "Issue #${{ steps.find_issue.outputs.issue_number }} is ${{ steps.find_issue.outputs.issue_age_days }} days old, closing it to open a fresh one."
+        if [[ "$AGE_DAYS" -gt 7 ]]; then
+          echo "Issue #$ISSUE_NUMBER is $AGE_DAYS days old, closing it to open a fresh one."
           # https://github.com/cli/cli/issues/8374 got graphql error about comment, could be a bug.
           # TODO: Add a comment for the closed issue.
-          gh issue close "${{ steps.find_issue.outputs.issue_number }}" --repo scverse/${{ inputs.package }} --comment "Closing stale issue after ${{ steps.find_issue.outputs.issue_age_days }} days. A fresh issue will be opened."
+          gh issue close "$ISSUE_NUMBER" --repo "scverse/${PACKAGE}" --comment "Closing stale issue after $AGE_DAYS days. A fresh issue will be opened."
           echo "issue_closed=true" >> $GITHUB_OUTPUT
         else
-          echo "Issue #${{ steps.find_issue.outputs.issue_number }} is less than a week old, leaving it open."
+          echo "Issue #$ISSUE_NUMBER is less than a week old, leaving it open."
           echo "issue_closed=false" >> $GITHUB_OUTPUT
         fi
 
@@ -85,26 +90,31 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        PACKAGE: ${{ inputs.package }}
+        ISSUE_TITLE: ${{ steps.find_issue.outputs.issue_title }}
         failure_type: ${{ inputs.failure-type }}
       run: |
-        RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        ISSUE_BODY="The daily CI failed on ${failure_type} for ${{ inputs.package }} failed.  Please go to [the logs of the integration testing repo](${RUN_URL}) to review. @scverse/anndata"
-        gh issue create --repo scverse/${{ inputs.package }} --title "${issue_title}" --body "${ISSUE_BODY}"
+        RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+        ISSUE_BODY="The daily CI failed on ${failure_type} for ${PACKAGE} failed.  Please go to [the logs of the integration testing repo](${RUN_URL}) to review. @scverse/anndata"
+        gh issue create --repo "scverse/${PACKAGE}" --title "${ISSUE_TITLE}" --body "${ISSUE_BODY}"
 
     - name: Close resolved failure issue
       if: inputs.status == 'success' && github.event_name == 'schedule'
       shell: bash
       env:
         GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        PACKAGE: ${{ inputs.package }}
+        PYTHON: ${{ inputs.python }}
+        TITLE_SUFFIX: ${{ inputs.is-pre == 'true' && ' with prerelease dependencies' || '' }}
       run: |
         for FAILURE_TYPE in install test; do
-          ISSUE_TITLE="Integration Testing CI ${FAILURE_TYPE^} Failure on python ${{ inputs.python }}${{ inputs.is-pre == 'true' && ' with prerelease dependencies' || '' }}"
-          ISSUE=$(gh issue list --repo scverse/${{ inputs.package }} --state open --search "${ISSUE_TITLE}" --json number,title | jq --arg title "$ISSUE_TITLE" '[.[] | select(.title == $title)] | .[0] // empty')
+          ISSUE_TITLE="Integration Testing CI ${FAILURE_TYPE^} Failure on python ${PYTHON}${TITLE_SUFFIX}"
+          ISSUE=$(gh issue list --repo "scverse/${PACKAGE}" --state open --search "${ISSUE_TITLE}" --json number,title | jq --arg title "$ISSUE_TITLE" '[.[] | select(.title == $title)] | .[0] // empty')
           if [[ -n "$ISSUE" ]]; then
             ISSUE_NUMBER=$(echo "$ISSUE" | jq -r '.number')
             echo "Tests passing — closing issue #$ISSUE_NUMBER: $ISSUE_TITLE"
             # https://github.com/cli/cli/issues/8374 got graphql error about comment, could be a bug.
             # TODO: Add a comment for the closed issue.
-            gh issue close "$ISSUE_NUMBER" --repo scverse/${{ inputs.package }} --comment "Closing issue as tests are now passing."
+            gh issue close "$ISSUE_NUMBER" --repo "scverse/${PACKAGE}" --comment "Closing issue as tests are now passing."
           fi
         done
