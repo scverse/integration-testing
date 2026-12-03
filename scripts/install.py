@@ -12,41 +12,44 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).parent.parent
 
+# always installed from their main branch
+DATASTRUCTURES = ("anndata", "mudata", "spatialdata")
+# overrides when testing pre-releases
+OVERRIDES_PRE = ("pandas>=3",)
+
 package = os.environ["PACKAGE"]
-extras: list[str] = json.loads(os.environ.get("EXTRAS") or "null") or []
+extras_matrix: tuple[str, ...] = tuple(json.loads(os.environ.get("EXTRAS") or "null") or ())
 is_pre = os.environ.get("IS_PRE") == "true"
 
 pyproject = tomllib.loads(Path("pyproject.toml").read_text())
 has_test_group = "test" in pyproject.get("dependency-groups", {})
-if not has_test_group:
-    extras = ["test", *extras]
+extras = extras_matrix if has_test_group else ("test", *extras_matrix)
 
+from_git = (
+    *DATASTRUCTURES,
+    *(p["name"] for p in json.loads((ROOT / "packages.json").read_text()) if is_pre),
+)
 # the package under test comes from its checkout, so don't constrain it
-constraints = [
-    line
-    for line in (ROOT / "constraints-scverse.txt").read_text().splitlines()
-    if not line.startswith(f"{package} ")
-]
-if is_pre:
-    constraints += [
-        f"{name} @ git+https://github.com/scverse/{name}@main"
-        for p in json.loads((ROOT / "packages.json").read_text())
-        if (name := p["name"]) != package
-    ]
+constraints = tuple(
+    f"{name} @ git+https://github.com/scverse/{name}@main"
+    for name in dict.fromkeys(from_git)
+    if name != package
+)
 
-with NamedTemporaryFile("w", suffix=".txt") as constraints_file:
-    constraints_file.write("\n".join(dict.fromkeys(constraints)) + "\n")
-    constraints_file.flush()
-    cmd = [
+with TemporaryDirectory() as tmp:
+    constraints_file, overrides_file = Path(tmp, "constraints.txt"), Path(tmp, "overrides.txt")
+    constraints_file.write_text("\n".join(constraints) + "\n")
+    overrides_file.write_text("\n".join(OVERRIDES_PRE) + "\n")
+    cmd = (
         *("uv", "pip", "install", "--compile", "--system", "-v"),
         f".[{','.join(extras)}]" if extras else ".",
-        *("-c", ROOT / "constraints.txt", "-c", constraints_file.name),
+        *("-c", ROOT / "constraints.txt", "-c", constraints_file),
         *(("--group", "test") if has_test_group else ()),
-        *(("--prerelease", "allow", "--override", ROOT / "overrides-pre.txt") if is_pre else ()),
-    ]
+        *(("--prerelease", "allow", "--override", overrides_file) if is_pre else ()),
+    )
     print(*cmd, flush=True)
     sys.exit(subprocess.run(cmd, check=False).returncode)
