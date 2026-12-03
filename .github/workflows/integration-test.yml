@@ -12,6 +12,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   get-packages:
     runs-on: ubuntu-slim
@@ -38,10 +42,6 @@ jobs:
         package: ${{ fromJSON(needs.get-packages.outputs.packages) }}
         exclude:
           - { python: "3.13", is_pre: true }
-
-    defaults:
-      run:
-        shell: bash -leo pipefail {0}
 
     runs-on: ${{ matrix.package.gpu && format('cirun-aws-gpu--{0}', github.run_id) || 'ubuntu-latest' }}
 
@@ -110,11 +110,9 @@ jobs:
           grep -v '^${{ matrix.package.name }} ' ../integration-testing/constraints-scverse.txt > $RUNNER_TEMP/constraints.txt
 
           if ${{ matrix.is_pre }} ; then
-            for pkg in $(cat ../integration-testing/packages.json | jq -r '.[] | .name') ; do
-              if [ "${pkg}" != ${{ matrix.package.name }} ] ; then
-                echo "${pkg} @ git+https://github.com/scverse/${pkg}@main" >> $RUNNER_TEMP/constraints.txt
-              fi
-            done
+            jq -r --arg self '${{ matrix.package.name }}' \
+              '.[].name | select(. != $self) | "\(.) @ git+https://github.com/scverse/\(.)@main"' \
+              ../integration-testing/packages.json >> $RUNNER_TEMP/constraints.txt
           fi
           uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt -c $RUNNER_TEMP/constraints.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
         working-directory: ${{ matrix.package.name }}
@@ -170,7 +168,6 @@ jobs:
       - name: Re-enable workflow
         env:
           GITHUB_TOKEN: ${{ inputs.GITHUB_TOKEN || github.token }}
-        shell: sh
         run: |
           for WORKFLOW in integration-test.yml integration-test-r.yml; do
             gh api --verbose -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/enable"
