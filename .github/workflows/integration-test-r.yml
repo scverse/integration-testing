@@ -2,7 +2,7 @@ name: Integration test (R)
 
 on:
   schedule:
-    - cron: "0 0 * * *"  # Run daily at midnight UTC
+    - cron: "0 0 * * *" # Run daily at midnight UTC
   push:
     branches: [main]
   pull_request:
@@ -26,7 +26,7 @@ jobs:
       matrix:
         python: ["3.14"]
         package:
-          - {name: "anndataR"}
+          - { name: "anndataR" }
 
     runs-on: ubuntu-latest
 
@@ -36,18 +36,19 @@ jobs:
       UV_OVERRIDE: ${{ github.workspace }}/integration-testing/overrides-r.txt
 
     steps:
-
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
           path: integration-testing
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           repository: scverse/${{ matrix.package.name }}
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
           path: ${{ matrix.package.name }}
 
       - name: Install system dependencies
@@ -56,7 +57,7 @@ jobs:
           sudo apt-get -y install hdf5-tools libsz2 libaec-dev
 
       - name: Install R and Bioconductor
-        uses: grimbough/bioc-actions/setup-bioc@v1
+        uses: grimbough/bioc-actions/setup-bioc@v1.0.16
         with:
           bioc-version: devel
 
@@ -66,7 +67,7 @@ jobs:
           working-directory: ${{ matrix.package.name }}
 
       - name: Install UV
-        uses: hynek/setup-cached-uv@v2
+        uses: hynek/setup-cached-uv@v2.6.0
 
       - name: Check that reticulate installs AnnData from main
         shell: Rscript {0}
@@ -109,7 +110,7 @@ jobs:
 
       - name: Manage failure issue
         if: always()
-        uses: ./integration-testing/.github/actions/failure-issue
+        uses: $/.github/actions/failure-issue
         with:
           package: ${{ matrix.package.name }}
           python: ${{ matrix.python }}

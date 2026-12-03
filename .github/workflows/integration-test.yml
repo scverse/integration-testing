@@ -2,11 +2,14 @@ name: Integration test
 
 on:
   schedule:
-    - cron: "0 0 * * *"  # Run daily at midnight UTC
+    - cron: "0 0 * * *" # Run daily at midnight UTC
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -22,10 +25,11 @@ jobs:
     outputs:
       packages: ${{ steps.get-packages.outputs.packages }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
       - name: Get packages to tes
         id: get-packages
         run: |
@@ -46,20 +50,21 @@ jobs:
     runs-on: ${{ matrix.package.gpu && format('cirun-aws-gpu--{0}', github.run_id) || 'ubuntu-latest' }}
 
     steps:
-      
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
           path: integration-testing
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           repository: scverse/${{ matrix.package.name }}
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
           path: ${{ matrix.package.name }}
-  
+
       - name: Nvidia SMI sanity check
         if: matrix.package.gpu
         run: nvidia-smi
@@ -72,18 +77,18 @@ jobs:
           echo "LD_LIBRARY_PATH=/usr/local/cuda/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" >> $GITHUB_ENV
 
       - name: Install Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ matrix.python }}
 
       - name: Install UV
-        uses: hynek/setup-cached-uv@v2
-        with:                                                                                                                                                                                     
-          uv-cache-path: ${{ runner.temp }}/uv-cache 
-      
+        uses: hynek/setup-cached-uv@v2.6.0
+        with:
+          uv-cache-path: ${{ runner.temp }}/uv-cache
+
       - name: Cache Rust dependencies
         if: ${{ hashFiles(format('{0}/Cargo.toml', matrix.package.name)) != '' }}
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: ${{ matrix.package.name }}
 
@@ -95,7 +100,7 @@ jobs:
           IS_PRE: ${{ matrix.is_pre }}
         run: python ../integration-testing/scripts/install.py
         working-directory: ${{ matrix.package.name }}
-      
+
       - name: Set failure type for install
         if: failure()
         run: |
@@ -122,13 +127,13 @@ jobs:
       # https://github.com/scverse/gpu-ci-config/issues/4
       - name: Install GitHub CLI
         if: matrix.package.gpu
-        uses: sersoft-gmbh/setup-gh-cli-action@v3
+        uses: sersoft-gmbh/setup-gh-cli-action@v3.0.0
         with:
           version: stable
 
       - name: Manage failure issue
         if: always()
-        uses: ./integration-testing/.github/actions/failure-issue
+        uses: $/.github/actions/failure-issue
         with:
           package: ${{ matrix.package.name }}
           python: ${{ matrix.python }}

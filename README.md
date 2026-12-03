@@ -5,11 +5,13 @@ We currently do not accept ecosystem packages but may change our mind in the fut
 
 ## Overview
 
-The integration tests are run automatically via GitHub Actions on a daily schedule, as well as on pushes and pull requests to the `main` branch. The workflow installs each package, applies constraints, and runs the test suite to detect breaking changes early.
+The integration tests are run automatically via GitHub Actions on a daily schedule, as well as on pushes and pull requests to the `main` branch.
+The workflow installs each package, applies constraints, and runs the test suite to detect breaking changes early.
 
 ## Tested Packages
 
 The following packages are tested:
+
 - mudata
 - spatialdata
 - scirpy

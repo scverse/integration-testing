@@ -22,7 +22,9 @@ DATASTRUCTURES = ("anndata", "mudata", "spatialdata")
 OVERRIDES_PRE = ("pandas>=3",)
 
 package = os.environ["PACKAGE"]
-extras_matrix: tuple[str, ...] = tuple(json.loads(os.environ.get("EXTRAS") or "null") or ())
+extras_matrix: tuple[str, ...] = tuple(
+    json.loads(os.environ.get("EXTRAS") or "null") or ()
+)
 is_pre = os.environ.get("IS_PRE") == "true"
 
 pyproject = tomllib.loads(Path("pyproject.toml").read_text())
@@ -41,7 +43,8 @@ constraints = tuple(
 )
 
 with TemporaryDirectory() as tmp:
-    constraints_file, overrides_file = Path(tmp, "constraints.txt"), Path(tmp, "overrides.txt")
+    constraints_file = Path(tmp, "constraints.txt")
+    overrides_file = Path(tmp, "overrides.txt")
     constraints_file.write_text("\n".join(constraints) + "\n")
     overrides_file.write_text("\n".join(OVERRIDES_PRE) + "\n")
     cmd = (
