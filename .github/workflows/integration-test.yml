@@ -87,34 +87,13 @@ jobs:
         with:
           workspaces: ${{ matrix.package.name }}
 
-      - name: Install toml parsers
-        run: |
-          uv pip install --system toml-cli
-
       - name: Install scverse package and dependencies
         env:
           UV_EXTRA_INDEX_URL: ${{ matrix.package.gpu && 'https://pypi.nvidia.com' || '' }}
-        run: |
-          EXTRAS="${{ join(matrix.package.extras, ',') }}"
-          GROUP=""
-
-          if toml get 'dependency-groups.test' --toml-path pyproject.toml > /dev/null; then
-            GROUP="--group test"
-          else
-            if [ -n "$EXTRAS" ]; then
-              EXTRAS="test,$EXTRAS"
-            else
-              EXTRAS="test"
-            fi
-          fi
-          grep -v '^${{ matrix.package.name }} ' ../integration-testing/constraints-scverse.txt > $RUNNER_TEMP/constraints.txt
-
-          if ${{ matrix.is_pre }} ; then
-            jq -r --arg self '${{ matrix.package.name }}' \
-              '.[].name | select(. != $self) | "\(.) @ git+https://github.com/scverse/\(.)@main"' \
-              ../integration-testing/packages.json >> $RUNNER_TEMP/constraints.txt
-          fi
-          uv pip install ${{ matrix.is_pre && '--prerelease allow' ||  '' }} --compile --system ".[$EXTRAS]" -c ../integration-testing/constraints.txt -c $RUNNER_TEMP/constraints.txt ${{ matrix.is_pre && '--override ../integration-testing/overrides-pre.txt' || ''}} $GROUP -v
+          PACKAGE: ${{ matrix.package.name }}
+          EXTRAS: ${{ toJSON(matrix.package.extras) }}
+          IS_PRE: ${{ matrix.is_pre }}
+        run: python ../integration-testing/scripts/install.py
         working-directory: ${{ matrix.package.name }}
       
       - name: Set failure type for install
