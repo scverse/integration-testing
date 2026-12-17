@@ -9,7 +9,11 @@
     { "name": "pertpy", "extras": ["de", "tcoda"] },
     { "name": "decoupler" },
     { "name": "SnapATAC2" },
-    { "name": "rapids-singlecell", "extras": ["rapids-cu13"], "gpu": true },
+    {
+        "name": "rapids-singlecell",
+        "extras": ["rapids-cu13", "cugraph-cu13"],
+        "gpu": true
+    },
     { "name": "liana", "extras": ["extras"] },
     { "name": "PyDESeq2" }
 ]
